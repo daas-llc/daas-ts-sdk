@@ -1,0 +1,68 @@
+{
+  "name": "@daas-llc/ts-sdk",
+  "version": "0.1.0",
+  "description": "Opinionated TypeScript & Node.js dev-toolchain and CI/CD SDK by DaaS LLC (Biome, Vitest, TypeScript, presets, and project bootstrap).",
+  "license": "MIT",
+  "author": "DaaS LLC <contact@daas.llc>",
+  "homepage": "https://daas.llc",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/daas-llc/daas-ts-sdk.git"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "daas-ts": "./bin/daas-ts.js",
+    "daas-sdk": "./bin/daas-ts.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vitest": {
+      "types": "./dist/vitest.d.ts",
+      "import": "./dist/vitest.js"
+    },
+    "./github": {
+      "types": "./dist/github.d.ts",
+      "import": "./dist/github.js"
+    },
+    "./biome": "./configs/biome/base.json",
+    "./biome/nextjs": "./configs/biome/nextjs.json",
+    "./biome/extension": "./configs/biome/extension.json",
+    "./tsconfig/base": "./configs/tsconfig/base.json",
+    "./tsconfig/node": "./configs/tsconfig/node.json",
+    "./tsconfig/nextjs": "./configs/tsconfig/nextjs.json"
+  },
+  "files": [
+    "bin",
+    "configs",
+    "dist",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x bin/daas-ts.js",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "ci": "npm run check && npm run typecheck && npm run build && npm test",
+    "prepublishOnly": "npm run ci"
+  },
+  "dependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0"
+  }
+}

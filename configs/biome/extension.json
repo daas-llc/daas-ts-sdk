@@ -1,0 +1,26 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "extends": ["./base.json"],
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!**/dist",
+      "!**/submodules",
+      "!**/store-assets",
+      "!**/demo",
+      "!**/coverage"
+    ]
+  },
+  "javascript": {
+    "globals": ["chrome", "browser"]
+  },
+  "linter": {
+    "rules": {
+      "recommended": true,
+      "style": {
+        "useNodejsImportProtocol": "off"
+      }
+    }
+  }
+}
