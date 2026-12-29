@@ -35,6 +35,14 @@ describe("@daas-llc/ts-sdk github governance", () => {
     const res = applyGithubGovernance("daas-llc/daas-ts-sdk", { dryRun: true });
     expect(res.dryRun).toBe(true);
     expect(res.branch).toBe("main");
-    expect(res.repoSettings).toEqual(buildRepoSettingsPayload({ deleteBranchOnMerge: true }));
+    expect(res.repoSettings).toEqual(
+      buildRepoSettingsPayload({ deleteBranchOnMerge: true, enableSecurity: true }),
+    );
+    expect(res.securitySettings).toEqual({
+      vulnerabilityAlerts: true,
+      automatedSecurityFixes: true,
+      secretScanning: true,
+      secretScanningPushProtection: true,
+    });
   });
 });

@@ -30,8 +30,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-          registry-url: https://registry.npmjs.org
+          node-version: "24"
           cache: npm
 
       - name: Install dependencies
@@ -40,13 +39,10 @@ jobs:
       - name: Verify package
         run: npm run ci
 
-      - name: Publish package to npm (placeholder / skeleton)
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish package to npm via Trusted Publishing (OIDC)
         run: |
-          if [ "${{ inputs.dry_run }}" = "true" ] || [ -z "${NODE_AUTH_TOKEN}" ]; then
-            echo "Running npm publish --dry-run (configure NPM_TOKEN secret to publish live)."
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
             npm publish --access public --dry-run
           else
-            npm publish --access public --provenance
+            npm publish --access public
           fi

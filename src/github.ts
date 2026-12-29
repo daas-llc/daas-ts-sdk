@@ -12,6 +12,7 @@ export interface BranchProtectionOptions {
 export interface GithubGovernanceOptions extends BranchProtectionOptions {
   dryRun?: boolean;
   deleteBranchOnMerge?: boolean;
+  enableSecurity?: boolean;
 }
 
 export interface GithubGovernanceResult {
@@ -20,6 +21,12 @@ export interface GithubGovernanceResult {
   dryRun: boolean;
   repoSettings: Record<string, unknown>;
   branchProtection: Record<string, unknown>;
+  securitySettings: {
+    vulnerabilityAlerts: boolean;
+    automatedSecurityFixes: boolean;
+    secretScanning: boolean;
+    secretScanningPushProtection: boolean;
+  };
 }
 
 const OWNER_REPO_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -34,13 +41,21 @@ export function validateOwnerRepo(ownerRepo: string): string {
 
 export function buildRepoSettingsPayload(opts: {
   deleteBranchOnMerge?: boolean;
+  enableSecurity?: boolean;
 }): Record<string, unknown> {
-  return {
+  const payload: Record<string, unknown> = {
     delete_branch_on_merge: opts.deleteBranchOnMerge ?? true,
     allow_squash_merge: true,
     allow_merge_commit: false,
     allow_rebase_merge: true,
   };
+  if (opts.enableSecurity !== false) {
+    payload.security_and_analysis = {
+      secret_scanning: { status: "enabled" },
+      secret_scanning_push_protection: { status: "enabled" },
+    };
+  }
+  return payload;
 }
 
 export function buildBranchProtectionPayload(
@@ -69,26 +84,17 @@ export function buildBranchProtectionPayload(
 function runGhApi(
   endpoint: string,
   method: "PATCH" | "PUT",
-  payload: Record<string, unknown>,
+  payload?: Record<string, unknown>,
 ): void {
-  const res = spawnSync(
-    "gh",
-    [
-      "api",
-      "--method",
-      method,
-      "-H",
-      "Accept: application/vnd.github+json",
-      endpoint,
-      "--input",
-      "-",
-    ],
-    {
-      input: JSON.stringify(payload),
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-    },
-  );
+  const args = ["api", "--method", method, "-H", "Accept: application/vnd.github+json", endpoint];
+  if (payload !== undefined) {
+    args.push("--input", "-");
+  }
+  const res = spawnSync("gh", args, {
+    input: payload !== undefined ? JSON.stringify(payload) : undefined,
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+  });
   if (res.error) {
     throw new Error(`Failed to invoke gh CLI: ${res.error.message}`);
   }
@@ -104,14 +110,26 @@ export function applyGithubGovernance(
 ): GithubGovernanceResult {
   const repo = validateOwnerRepo(ownerRepo);
   const branch = opts.branch?.trim() || "main";
+  const enableSecurity = opts.enableSecurity ?? true;
   const repoSettings = buildRepoSettingsPayload({
     deleteBranchOnMerge: opts.deleteBranchOnMerge,
+    enableSecurity,
   });
   const branchProtection = buildBranchProtectionPayload(opts);
+  const securitySettings = {
+    vulnerabilityAlerts: enableSecurity,
+    automatedSecurityFixes: enableSecurity,
+    secretScanning: enableSecurity,
+    secretScanningPushProtection: enableSecurity,
+  };
 
   if (!opts.dryRun) {
     runGhApi(`/repos/${repo}`, "PATCH", repoSettings);
     runGhApi(`/repos/${repo}/branches/${branch}/protection`, "PUT", branchProtection);
+    if (enableSecurity) {
+      runGhApi(`/repos/${repo}/vulnerability-alerts`, "PUT");
+      runGhApi(`/repos/${repo}/automated-security-fixes`, "PUT");
+    }
   }
 
   return {
@@ -120,5 +138,6 @@ export function applyGithubGovernance(
     dryRun: Boolean(opts.dryRun),
     repoSettings,
     branchProtection,
+    securitySettings,
   };
 }
