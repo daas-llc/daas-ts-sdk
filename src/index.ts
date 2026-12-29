@@ -8,11 +8,6 @@ export {
   type GithubGovernanceResult,
   validateOwnerRepo,
 } from "./github.js";
-export {
-  detectPreset,
-  type ForgePreset,
-  isForgePreset,
-  type ProjectSdkConfig,
-  readProjectConfig,
-} from "./presets.js";
+export { getDefaultScripts, type InitOptions, type InitResult, initProject } from "./init.js";
+export { detectPreset, isSdkPreset, type SdkPreset } from "./presets.js";
 export { type CreateVitestConfigOptions, createVitestConfig } from "./vitest.js";

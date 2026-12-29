@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { initProject } from "../src/init.js";
+import { getDefaultScripts, initProject } from "../src/init.js";
 import { detectPreset } from "../src/presets.js";
 import { createVitestConfig } from "../src/vitest.js";
 
@@ -38,7 +38,7 @@ describe("@daas-llc/ts-sdk", () => {
     expect(detectPreset(extDir)).toBe("extension");
   });
 
-  it("scaffolds biome, tsconfig, vitest, CI workflow, and package scripts via initProject", () => {
+  it("scaffolds biome, tsconfig, vitest.config.mts, CI workflow, and standard npm scripts", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "sample-app" }, null, 2));
 
@@ -46,15 +46,17 @@ describe("@daas-llc/ts-sdk", () => {
     expect(res.created.length).toBe(4);
     expect(existsSync(join(dir, "biome.json"))).toBe(true);
     expect(existsSync(join(dir, "tsconfig.json"))).toBe(true);
-    expect(existsSync(join(dir, "vitest.config.ts"))).toBe(true);
+    expect(existsSync(join(dir, "vitest.config.mts"))).toBe(true);
     expect(existsSync(join(dir, ".github/workflows/ci.yml"))).toBe(true);
 
     const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
       scripts: Record<string, string>;
-      daasTsSdk: { preset: string };
     };
-    expect(pkg.scripts.ci).toBe("daas-ts ci");
-    expect(pkg.daasTsSdk.preset).toBe("node");
+    expect(pkg.scripts).toEqual(getDefaultScripts("node"));
+    expect(pkg.scripts.lint).toBe("biome lint .");
+    expect(pkg.scripts.test).toBe("vitest run");
+    expect(pkg.scripts.typecheck).toBe("tsc --noEmit");
+    expect(pkg.scripts.build).toBe("tsc -p tsconfig.json");
   });
 
   it("separates unit and integration test globs in createVitestConfig", () => {

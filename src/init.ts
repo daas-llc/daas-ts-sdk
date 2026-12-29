@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ForgePreset } from "./presets.js";
+import type { SdkPreset } from "./presets.js";
 
 export interface InitOptions {
   cwd: string;
-  preset: ForgePreset;
+  preset: SdkPreset;
   force?: boolean;
 }
 
@@ -29,24 +29,51 @@ function writeIfAllowed(
   result.created.push(filePath);
 }
 
-function getBiomeExtend(preset: ForgePreset): string {
+function getBiomeExtend(preset: SdkPreset): string {
   if (preset === "nextjs") return "@daas-llc/ts-sdk/biome/nextjs";
   if (preset === "extension") return "@daas-llc/ts-sdk/biome/extension";
   return "@daas-llc/ts-sdk/biome";
 }
 
-function getCiWorkflow(preset: ForgePreset): string {
-  const extraVerify =
-    preset === "nextjs"
-      ? `
-      - name: Run CI pipeline
-        run: npm run ci
-`
-      : `
-      - name: Run CI pipeline
-        run: npm run ci
-`;
+export function getDefaultScripts(preset: SdkPreset): Record<string, string> {
+  if (preset === "nextjs") {
+    return {
+      dev: "next dev",
+      build: "next build",
+      start: "next start",
+      lint: "biome lint .",
+      format: "biome format --write .",
+      check: "biome check .",
+      typecheck: "tsc --noEmit",
+      test: "vitest run",
+      "test:integration": "DAAS_TEST_INTEGRATION=1 vitest run",
+      ci: "npm run check && npm run typecheck && npm test && npm run build",
+    };
+  }
 
+  if (preset === "extension") {
+    return {
+      lint: "biome lint .",
+      format: "biome format --write .",
+      check: "biome check .",
+      test: "vitest run",
+      ci: "npm run check && npm test",
+    };
+  }
+
+  return {
+    lint: "biome lint .",
+    format: "biome format --write .",
+    check: "biome check .",
+    typecheck: "tsc --noEmit",
+    test: "vitest run",
+    "test:integration": "DAAS_TEST_INTEGRATION=1 vitest run",
+    build: "tsc -p tsconfig.json",
+    ci: "npm run check && npm run typecheck && npm test && npm run build",
+  };
+}
+
+function getCiWorkflow(): string {
   return `name: CI
 
 on:
@@ -79,7 +106,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-${extraVerify}`;
+
+      - name: Run CI pipeline
+        run: npm run ci
+`;
 }
 
 export function initProject(opts: InitOptions): InitResult {
@@ -133,29 +163,15 @@ export function initProject(opts: InitOptions): InitResult {
 
 export default createVitestConfig({ preset: "${preset}" });
 `;
-  writeIfAllowed(join(cwd, "vitest.config.ts"), vitestConfig, force, result);
-
-  writeIfAllowed(join(cwd, ".github/workflows/ci.yml"), getCiWorkflow(preset), force, result);
+  writeIfAllowed(join(cwd, "vitest.config.mts"), vitestConfig, force, result);
+  writeIfAllowed(join(cwd, ".github/workflows/ci.yml"), getCiWorkflow(), force, result);
 
   const pkgPath = join(cwd, "package.json");
   if (existsSync(pkgPath)) {
     const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
-    const scripts = (pkg.scripts as Record<string, string> | undefined) ?? {};
-    pkg.scripts = {
-      ...scripts,
-      lint: "daas-ts lint",
-      format: "daas-ts format",
-      check: "daas-ts check",
-      typecheck: "daas-ts typecheck",
-      test: "daas-ts test",
-      "test:integration": "daas-ts test --integration",
-      build: "daas-ts build",
-      ci: "daas-ts ci",
-    };
-    pkg.daasTsSdk = {
-      ...((pkg.daasTsSdk as Record<string, unknown> | undefined) ?? {}),
-      preset,
-    };
+    const existingScripts = (pkg.scripts as Record<string, string> | undefined) ?? {};
+    const defaults = getDefaultScripts(preset);
+    pkg.scripts = force ? { ...existingScripts, ...defaults } : { ...defaults, ...existingScripts };
     writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
     result.updated.push(pkgPath);
   }
