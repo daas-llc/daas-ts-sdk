@@ -1,7 +1,7 @@
 {
   "name": "@daas-llc/ts-sdk",
   "version": "0.1.0",
-  "description": "Opinionated TypeScript & Node.js dev-toolchain and CI/CD SDK by DaaS LLC (Biome, Vitest, TypeScript, presets, and project bootstrap).",
+  "description": "Standardized TypeScript & Node.js toolchain defaults by DaaS LLC (Biome, Vitest, TypeScript, shareable configs, and project bootstrap).",
   "license": "MIT",
   "author": "DaaS LLC <contact@daas.llc>",
   "homepage": "https://daas.llc",
@@ -13,8 +13,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "daas-ts": "./bin/daas-ts.js",
-    "daas-sdk": "./bin/daas-ts.js"
+    "daas-ts-sdk": "./bin/daas-ts-sdk.js"
   },
   "exports": {
     ".": {
@@ -48,7 +47,8 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x bin/daas-ts.js",
+    "build": "tsc -p tsconfig.json && chmod +x bin/daas-ts-sdk.js",
+    "prepare": "npm run build",
     "lint": "biome lint .",
     "format": "biome format --write .",
     "check": "biome check .",

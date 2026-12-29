@@ -1,8 +1,8 @@
 import type { ViteUserConfig } from "vitest/config";
-import type { ForgePreset } from "./presets.js";
+import type { SdkPreset } from "./presets.js";
 
 export interface CreateVitestConfigOptions {
-  preset?: ForgePreset;
+  preset?: SdkPreset;
   includeIntegration?: boolean;
   include?: string[];
   exclude?: string[];
