@@ -28,12 +28,37 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "warn",
+          "options": {
+            "maxAllowedComplexity": 15
+          }
+        },
+        "noUselessSwitchCase": "error",
+        "noUselessTernary": "warn",
+        "useSimplifiedLogicExpression": "warn"
+      },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "noUnusedPrivateClassMembers": "warn"
+      },
+      "security": {
+        "noGlobalEval": "error"
+      },
       "style": {
+        "noParameterAssign": "warn",
+        "useCollapsedElseIf": "warn",
         "useImportType": "error",
         "useNodejsImportProtocol": "error"
       },
       "suspicious": {
-        "noExplicitAny": "warn"
+        "noDuplicateElseIf": "error",
+        "noEmptyBlockStatements": "warn",
+        "noEvolvingTypes": "warn",
+        "noExplicitAny": "warn",
+        "useAwait": "warn"
       }
     }
   },
