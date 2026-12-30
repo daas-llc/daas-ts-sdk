@@ -13,6 +13,8 @@ Every repo keeps standard `npm` / `pnpm` / `yarn` / `bun` scripts—no wrapper C
 
 ## Install
 
+Requires **Node.js >= 24**.
+
 ```bash
 # npm
 npm install -D @daas-llc/ts-sdk
