@@ -56,21 +56,40 @@ jobs:
         if: ${{ inputs.dry_run != true }}
         id: stage
         run: |
+          set -o pipefail
           PKG_NAME="$(node -p "require('./package.json').name")"
           PKG_VERSION="$(node -p "require('./package.json').version")"
           echo "Staging ${PKG_NAME}@${PKG_VERSION} via OIDC Trusted Publishing..."
-          STAGE_OUTPUT="$(npm stage publish --access public 2>&1)"
-          echo "$STAGE_OUTPUT"
-          STAGE_ID="$(echo "$STAGE_OUTPUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 || true)"
+          npm stage publish --access public 2>&1 | tee stage-output.log
+          STAGE_ID="$(grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' stage-output.log | head -n 1 || true)"
           if [ -z "$STAGE_ID" ]; then
             LIST_JSON="$(npm stage list "$PKG_NAME" --json 2>/dev/null || echo '[]')"
             STAGE_ID="$(echo "$LIST_JSON" | jq -r --arg v "$PKG_VERSION" '(if type == "array" then . else (.stages // []) end) | map(select(.version == $v)) | .[0].id // .[0].stageId // empty' 2>/dev/null || true)"
           fi
+          rm -f stage-output.log
           echo "stage_id=${STAGE_ID}" >> "$GITHUB_OUTPUT"
           echo "pkg=${PKG_NAME}@${PKG_VERSION}" >> "$GITHUB_OUTPUT"
           if [ -z "$STAGE_ID" ]; then
             echo "::warning::Staged release succeeded, but stage ID could not be parsed automatically. Approve via npmjs.com Staged Packages or npm stage list ${PKG_NAME}."
           fi
+
+      - name: Wait for npm automated review before prompting OTP
+        if: ${{ inputs.dry_run != true && inputs.approve != false && steps.stage.outputs.stage_id != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+        run: |
+          STAGE_ID="${{ steps.stage.outputs.stage_id }}"
+          for i in $(seq 1 20); do
+            VIEW_OUT="$(npm stage view "$STAGE_ID" 2>&1 || true)"
+            if echo "$VIEW_OUT" | grep -qiE "ready|approved|pending_approval|can be approved"; then
+              echo "Stage ${STAGE_ID} review check passed."
+              break
+            fi
+            if [ "$i" -eq 1 ]; then
+              echo "Waiting for npm automated review to finish before sending OTP prompt..."
+            fi
+            sleep 15
+          done
 
       - name: Wait for npm 2FA OTP (Discord notification)
         if: ${{ inputs.dry_run != true && inputs.approve != false && steps.stage.outputs.stage_id != '' }}
