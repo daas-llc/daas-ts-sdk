@@ -13,7 +13,7 @@ Every repo keeps standard `npm` / `pnpm` / `yarn` / `bun` scripts—no wrapper C
 
 ## Install
 
-Requires **Node.js >= 24**.
+Requires **Node.js >= 26**.
 
 ```bash
 # npm
