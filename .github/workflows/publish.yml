@@ -1,12 +1,12 @@
-name: Publish to npm
+name: Release & Publish
 
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run npm stage publish --dry-run instead of staging and approving"
+        description: "Build and run npm stage publish --dry-run (no tag, GitHub Release, or live staging)"
         required: false
         default: true
         type: boolean
@@ -18,16 +18,180 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
-  group: publish-npm
+  group: release-npm-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  detect-release:
+    name: Check Release Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      should_release: ${{ steps.ver.outputs.should_release }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check package version against existing git tags
+        id: ver
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::notice::Dry-run requested for ${TAG}; no tag, GitHub Release, or live staging."
+              echo "should_release=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "should_release=true" >> "$GITHUB_OUTPUT"
+            fi
+          elif git ls-remote --tags origin "refs/tags/${TAG}" | grep -q "refs/tags/${TAG}$"; then
+            echo "::notice::Version ${VERSION} (tag ${TAG}) already exists; skipping release until package.json version is bumped."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Release Skipped (No Version Bump)"
+              echo "- \`package.json\` version \`${VERSION}\` already has git tag \`${TAG}\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::New version ${VERSION} (${TAG}) detected; proceeding to tag, release, and stage."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build Release Artifact
+    needs: detect-release
+    if: >-
+      needs.detect-release.result == 'success' && (
+        needs.detect-release.outputs.should_release == 'true' ||
+        github.event_name == 'workflow_dispatch'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      tarball: ${{ steps.meta.outputs.tarball }}
+      sha256: ${{ steps.meta.outputs.sha256 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify package
+        run: npm run ci
+
+      - name: Pack tarball and generate checksum metadata
+        id: meta
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          VERSION: ${{ needs.detect-release.outputs.version }}
+          TAG: ${{ needs.detect-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          TARBALL="$(npm pack | tail -n 1)"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          SHA256="$(sha256sum "$TARBALL" | awk '{print $1}')"
+          ARTIFACT_NAME="${TARBALL%.tgz}-${SHORT_SHA}"
+
+          sha256sum "$TARBALL" > SHA256SUMS.txt
+          jq -n \
+            --arg name "$PKG_NAME" \
+            --arg version "$VERSION" \
+            --arg tag "$TAG" \
+            --arg tarball "$TARBALL" \
+            --arg commit "$COMMIT_SHA" \
+            --arg event "$EVENT_NAME" \
+            --arg sha256 "$SHA256" \
+            --arg built_at "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+            '{name: $name, version: $version, tag: $tag, tarball: $tarball, commit: $commit, event: $event, sha256: $sha256, built_at: $built_at}' \
+            > build-metadata.json
+
+          echo "artifact_name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tarball=${TARBALL}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload immutable release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: |
+            ${{ steps.meta.outputs.tarball }}
+            SHA256SUMS.txt
+            build-metadata.json
+          retention-days: 14
+          if-no-files-found: error
+
+  github-release:
+    name: Create GitHub Release
+    needs: [detect-release, build]
+    if: needs.detect-release.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download immutable release artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+
+      - name: Verify artifact integrity
+        run: sha256sum -c SHA256SUMS.txt
+
+      - name: Create git tag and GitHub Release if not present
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect-release.outputs.tag }}
+          TARBALL: ${{ needs.build.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release ${TAG} already exists; skipping release creation."
+          else
+            gh release create "$TAG" "$TARBALL" SHA256SUMS.txt build-metadata.json \
+              --title "${PKG_NAME} ${TAG}" \
+              --generate-notes
+          fi
+
   publish:
+    name: Stage & Approve on npm
+    needs: [detect-release, build, github-release]
+    if: >-
+      !failure() && !cancelled() &&
+      needs.build.result == 'success' && (
+        needs.detect-release.outputs.should_release == 'true' ||
+        inputs.dry_run == true
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -45,8 +209,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify package
-        run: npm run ci
+      - name: Build package
+        run: npm run build
 
       - name: Stage package (dry-run)
         if: ${{ inputs.dry_run == true }}
