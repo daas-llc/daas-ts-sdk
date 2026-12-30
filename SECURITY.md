@@ -7,5 +7,5 @@ Email **contact@daas.llc** with details and steps to reproduce. Do not open a pu
 ## Security Practices
 
 - External CLI calls use argument arrays (`spawnSync` without `shell: true`).
-- Releases run from protected `main` with `package-manager-cache: false` and no stored credentials via npm Trusted Publishing (OIDC) by default, with an optional `step-security/wait-for-secrets` 2FA OTP mode (`use_otp: true`).
+- Releases run from protected `main` with `package-manager-cache: false`: staged keyless via npm Trusted Publishing (OIDC, `npm stage publish`), then approved with 2FA OTP via `step-security/wait-for-secrets` (`npm stage approve --otp`).
 - Weekly Dependabot updates, CodeQL scanning, and secret scanning with push protection are enabled.
