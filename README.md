@@ -1,17 +1,39 @@
 # `@daas-llc/ts-sdk`
 
-Standardized TypeScript & Node.js dev-toolchain defaults by **DaaS LLC** (`https://daas.llc`).
+One `devDependency` that standardizes **Biome**, **Vitest**, **TypeScript**, and **GitHub security** across Node, Next.js, and Chrome extension projects.
 
-Installs **Biome** (lint + format), **Vitest** (unit + optional integration tests), and **TypeScript** (`tsc`) as a single versioned `devDependency` with shareable presets (`node`, `nextjs`, `extension`)—so every project runs **standard `npm` / `pnpm` / `yarn` / `bun` scripts** directly, with zero custom wrapper CLI to learn.
+Every repo keeps standard `npm` / `pnpm` / `yarn` / `bun` scripts—no wrapper CLI to learn.
 
-## Quick Start
+## Why Use It
+
+- **Consistent linting & formatting** — Shared Biome presets with Sonar-style complexity, correctness, and security rules.
+- **Zero-boilerplate testing** — `createVitestConfig` separates unit tests from opt-in integration tests (`DAAS_TEST_INTEGRATION=1`).
+- **Strict TypeScript defaults** — Shareable `tsconfig` bases for `node` and `nextjs`.
+- **Repeatable repo governance** — One command sets up branch protection, Dependabot alerts, automated security fixes, and secret scanning.
+
+## Install
 
 ```bash
+# npm
 npm install -D @daas-llc/ts-sdk
-npx @daas-llc/ts-sdk init --preset node   # or nextjs | extension
+
+# pnpm
+pnpm add -D @daas-llc/ts-sdk
+
+# yarn
+yarn add -D @daas-llc/ts-sdk
+
+# bun
+bun add -D @daas-llc/ts-sdk
 ```
 
-This writes standard configs (`biome.json`, `tsconfig.json`, `vitest.config.mts`, `.github/workflows/ci.yml`) and standard `package.json` scripts:
+Scaffold a project (`node`, `nextjs`, or `extension`):
+
+```bash
+npx @daas-llc/ts-sdk init --preset node
+```
+
+This writes `biome.json`, `tsconfig.json`, `vitest.config.mts`, `.github/workflows/ci.yml`, and standard `package.json` scripts:
 
 ```bash
 npm run check             # biome check .
@@ -24,20 +46,20 @@ npm run build             # tsc -p tsconfig.json (or next build)
 npm run ci                # check && typecheck && test && build
 ```
 
-## Shareable Config Exports
+## Exports
 
 - `@daas-llc/ts-sdk/biome`, `@daas-llc/ts-sdk/biome/nextjs`, `@daas-llc/ts-sdk/biome/extension`
 - `@daas-llc/ts-sdk/tsconfig/base`, `@daas-llc/ts-sdk/tsconfig/node`, `@daas-llc/ts-sdk/tsconfig/nextjs`
 - `@daas-llc/ts-sdk/vitest` (`createVitestConfig({ preset, includeIntegration })`)
-- `@daas-llc/ts-sdk/github` (reusable GitHub branch protection & repo hygiene)
+- `@daas-llc/ts-sdk/github` (`applyGithubGovernance`)
 
-## Optional One-Time Repo Governance
+## Repo Governance
 
-Apply DaaS LLC's standard GitHub `main` branch protection (PRs required, `verify` CI check required, linear history, auto-delete merged branches):
+Apply standard `main` branch protection (PRs required, `verify` check, linear history, auto-delete merged branches) plus Dependabot alerts, automated security fixes, and secret scanning with push protection:
 
 ```bash
-npx @daas-llc/ts-sdk github-setup daas-llc/your-repo --dry-run
-npx @daas-llc/ts-sdk github-setup daas-llc/your-repo
+npx @daas-llc/ts-sdk github-setup owner/repo --dry-run
+npx @daas-llc/ts-sdk github-setup owner/repo
 ```
 
 ## License
