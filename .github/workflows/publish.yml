@@ -6,14 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run npm publish --dry-run instead of publishing"
+        description: "Run npm stage publish --dry-run instead of staging and approving"
         required: false
         default: true
         type: boolean
-      use_otp:
-        description: "Use NODE_AUTH_TOKEN + step-security/wait-for-secrets OTP instead of OIDC Trusted Publishing"
+      approve:
+        description: "Prompt for 2FA OTP via wait-for-secrets and approve the staged release"
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -39,14 +39,41 @@ jobs:
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
+      - name: Ensure npm supports staged publishing (>= 11.15.0)
+        run: npm install -g npm@latest
+
       - name: Install dependencies
         run: npm ci
 
       - name: Verify package
         run: npm run ci
 
-      - name: Wait for npm 2FA OTP
-        if: ${{ inputs.use_otp == true && inputs.dry_run != true }}
+      - name: Stage package (dry-run)
+        if: ${{ inputs.dry_run == true }}
+        run: npm stage publish --access public --dry-run
+
+      - name: Stage package via Trusted Publishing (OIDC)
+        if: ${{ inputs.dry_run != true }}
+        id: stage
+        run: |
+          PKG_NAME="$(node -p "require('./package.json').name")"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          echo "Staging ${PKG_NAME}@${PKG_VERSION} via OIDC Trusted Publishing..."
+          STAGE_OUTPUT="$(npm stage publish --access public 2>&1)"
+          echo "$STAGE_OUTPUT"
+          STAGE_ID="$(echo "$STAGE_OUTPUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 || true)"
+          if [ -z "$STAGE_ID" ]; then
+            LIST_JSON="$(npm stage list "$PKG_NAME" --json 2>/dev/null || echo '[]')"
+            STAGE_ID="$(echo "$LIST_JSON" | jq -r --arg v "$PKG_VERSION" '(if type == "array" then . else (.stages // []) end) | map(select(.version == $v)) | .[0].id // .[0].stageId // empty' 2>/dev/null || true)"
+          fi
+          echo "stage_id=${STAGE_ID}" >> "$GITHUB_OUTPUT"
+          echo "pkg=${PKG_NAME}@${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          if [ -z "$STAGE_ID" ]; then
+            echo "::warning::Staged release succeeded, but stage ID could not be parsed automatically. Approve via npmjs.com Staged Packages or npm stage list ${PKG_NAME}."
+          fi
+
+      - name: Wait for npm 2FA OTP (Discord notification)
+        if: ${{ inputs.dry_run != true && inputs.approve != false && steps.stage.outputs.stage_id != '' }}
         id: wait-for-secrets
         uses: step-security/wait-for-secrets@v1.2.1
         with:
@@ -54,19 +81,11 @@ jobs:
           slack-webhook-url: ${{ secrets.DISCORD_WEBHOOK_URL }}
           secrets: |
             OTP:
-              name: "npm OTP"
-              description: "One-time password from your authenticator app to publish @daas-llc/ts-sdk"
+              name: "npm OTP for ${{ steps.stage.outputs.pkg }}"
+              description: "One-time password from your authenticator app to approve staged release ${{ steps.stage.outputs.stage_id }}"
 
-      - name: Publish package (dry-run)
-        if: ${{ inputs.dry_run == true }}
-        run: npm publish --access public --dry-run
-
-      - name: Publish package via OTP (token + 2FA)
-        if: ${{ inputs.use_otp == true && inputs.dry_run != true }}
+      - name: Approve staged release via OTP
+        if: ${{ inputs.dry_run != true && inputs.approve != false && steps.stage.outputs.stage_id != '' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
-        run: npm publish --access public --otp "${{ steps.wait-for-secrets.outputs.OTP }}"
-
-      - name: Publish package via Trusted Publishing (OIDC)
-        if: ${{ inputs.use_otp != true && inputs.dry_run != true }}
-        run: npm publish --access public
+        run: npm stage approve "${{ steps.stage.outputs.stage_id }}" --otp "${{ steps.wait-for-secrets.outputs.OTP }}"
