@@ -1,7 +1,7 @@
 {
   "name": "@daas-llc/ts-sdk",
-  "version": "0.1.0",
-  "description": "Standardized TypeScript & Node.js toolchain defaults by DaaS LLC (Biome, Vitest, TypeScript, shareable configs, and project bootstrap).",
+  "version": "0.1.1",
+  "description": "One devDependency for consistent Biome, Vitest, TypeScript, and GitHub security standards across Node, Next.js, and Chrome extension repos.",
   "license": "MIT",
   "author": "DaaS LLC <contact@daas.llc>",
   "homepage": "https://daas.llc",
@@ -58,11 +58,11 @@
     "prepublishOnly": "npm run ci"
   },
   "dependencies": {
-    "@biomejs/biome": "^2.0.0",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "@biomejs/biome": "^2.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0"
+    "@types/node": "^26.6.12"
   }
 }
